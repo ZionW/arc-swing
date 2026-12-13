@@ -628,6 +628,10 @@ const sound=(()=>{
    if(n>nextObject){
     nextObject=n+1.4+Math.random()*4.5
     // Short, scene-specific synthesized sound events, separate from the generative score.
+    if(streetCue===0)note(105,103,1.6,.025,0,'triangle',amb)
+    if(streetCue===1)for(let [i,f] of [660,494].entries())note(f,f,.55,.026,i*.23,'sine',amb)
+    if(streetCue===2)note(1710,1670,.47,.019,.12,'sine',amb)
+    if(streetCue===3)for(let i=0;i<4;i++)note(3100,3450,.068,.011,i*.13,'sine',amb)
     switch(cue){
      case 0: note(95,68,1.4,.11,0,'triangle',amb);note(45,37,1.1,.075,.18,'sine',amb);break
      case 1: case 6: for(let j=0;j<3;j++)note(170,65,.075,.085,j*.21,'triangle',amb);break
@@ -962,6 +966,88 @@ buildSet(B=>{
   B(far,x,h*.5,z,.012,h,.012)
  }
 })
+// A familiar foreground, chosen independently of the skyline.
+const streets=[]
+function street(author){
+ const g=buildSet(author);acts.pop();streets.push(g)
+ g.traverse(o=>{if(o.isMesh){o.receiveShadow=true;o.castShadow=o.material!==lamp}})
+}
+function bench(B,x,z){
+ for(let i=-1;i<=1;i++)B(gold,x,.46,z+i*.155,2,.065,.14)
+ for(let s of [-1,1]){
+  B(jet,x+s*.78,.23,z,.08,.46,.43)
+  B(jet,x+s*.78,.65,z-.23,.065,.58,.06)
+ }
+ for(let y of [.68,.86])B(gold,x,y,z-.19,2,.14,.055)
+}
+function drinks(B,x,z){
+ B(vermilion,x,1,z,1.19,2,.76)
+ B(lamp,x,1.48,z+.39,1.06,.83,.025)
+ for(let j=0;j<3;j++){
+  B(jet,x,1.135+j*.26,z+.42,1.06,.046,.04)
+  for(let i=-3;i<=3;i++)B([red,ink,gold,paper][(i+4+j)%4],x+i*.143,1.25+j*.26,z+.43,.09,.163,.06)
+ }
+ B(jet,x,.32,z+.39,.8,.24,.05);B(ink,x+.33,.85,z+.39,.32,.23,.05)
+ B(lamp,x+.33,.89,z+.42,.19,.035,.02)
+}
+street(B=>{
+ bench(B,-.55,-6);drinks(B,1.47,-6.1)
+ for(let x of [-1.87,1.98])B(jet,x,1.29,-6.55,.09,2.58,.1)
+ B(ink,.05,2.59,-6.2,4.28,.14,1.6)
+ B(lamp,0,2.51,-5.85,1.55,.045,.1)
+ B(ink,-1.76,1,-5.33,.065,2,.06)
+ B(red,-1.76,2,-5.33,.31,.06,.31,0,PI/2,0,disk)
+ B(paper,-1.76,2,-5.29,.48,.09,.02)
+ B(paper,-1.76,1.29,-5.33,.42,.65,.04)
+ for(let i=0;i<7;i++)B(ink,-1.76,1.5-i*.069,-5.3,.34,.019,.01)
+})
+street(B=>{
+ for(let i=-2;i<=2;i++){
+  let x=i*4.2,h=4.9+Math.random()*1.6
+  B(ink,x,h/2,-13,4.16,h,4)
+  for(let j=-2;j<=2;j++){
+   B(j===0?jet:lamp,x+j*.74,1.22,-10.98,.68,2,.05)
+   B(j%2?far:paper,x+j*.74,3.95,-10.96,.64,1.23,.06)
+   B(jet,x+j*.74,3.95,-10.89,.034,1.24,.04)
+  }
+  for(let j=-5;j<=5;j++){
+   const m=j%2?paper:(i%2?gold:red)
+   B(m,x+j*.38,2.73,-10.48,.38,.09,1.2,0,.29)
+   B(m,x+j*.38,2.46,-9.93,.38,.27,.06)
+  }
+  B(jet,x,3.7,-10.65,4,.05,.05)
+  for(let j=-8;j<=8;j++)B(jet,x+j*.24,3.44,-10.65,.023,.55,.04)
+ }
+ drinks(B,-1.77,-9.39);bench(B,1.8,-8.8)
+})
+street(B=>{
+ for(let i=-9;i<=9;i++)B(ink,i*1.38,.52,-7,.071,1.04,.07)
+ for(let y of [.32,.69,1.04])B(ink,0,y,-7,25,.056,.055)
+ B(far,0,.021,-12,42,.035,9.6)
+ for(let j=0;j<65;j++)B(j%4?road:lamp,Math.random()*26-13,.046,-8-Math.random()*8,.3+Math.random()*2,.009,.055)
+ bench(B,1.12,-5.7)
+ for(let x of [-1.87,-.76])B(jet,x,.36,-5.6,.35,.35,.35,0,0,0,hoop)
+ for(let [x,y,w,a] of [[-1.56,.37,.63,0],[-1.67,.59,.61,.86],[-1.36,.63,.82,-1.29],[-1.04,.57,.62,.79],[-1.11,.81,.64,.06],[-.87,.7,.8,-1.25],[-1.46,1,.31,0],[-1,1.12,.27,0]])B(jet,x,y,-5.6,w,.047,.048,a)
+})
+street(B=>{
+ for(let s of [-1,1]){
+  for(let i=0;i<5;i++){
+   let x=s*2.34,z=-6-i*7
+   B(ink,x,3.2,z,.14,6.4,.14);B(ink,x,5.96,z,1.48,.09,.09)
+   for(let d of [-.59,0,.59]){
+    B(paper,x+d,6.09,z,.084,.18,.08)
+    for(let j=0;j<8;j++){
+     let t=(j+.5)/8
+     B(jet,x+d,6.16-1.8*t*(1-t),z-7*t,.024,.024,.895,0,Math.atan((2*t-1)*1.8/7))
+    }
+   }
+  }
+  for(let j=0;j<24;j++)B(j%6?gold:ink,s*6,.09,-5-j*.73,8,.17,.59)
+ }
+ for(let j=0;j<10;j++)B(paper,0,.012,-5-j*2,.095,.018,.93)
+})
+let streetCue=-1
+
 const grade=[
  ['#0879a7','#ffefd4','#fff7b0','#ebc99a','#953933','#483750','#fa391f','#fff8bd'],
  ['#940832','#ff611b','#fff6a5','#fa5627','#610f25','#50081b','#ffb32b','#ffe26b'],
@@ -1068,7 +1154,8 @@ function select(n){
  while(sequence.length<=n){
   const recent=sequence.slice(-4),pool=acts.map((_,i)=>i).filter(i=>!recent.includes(i))
   sequence.push(pool[Math.floor(Math.random()*pool.length)])
-  poses.push({yaw:(Math.random()-.5)*1.5,scale:.83+Math.random()*.35,mirror:Math.random()<.5?-1:1,seed:Math.random()*10000})
+  const options=streets.map((_,i)=>i).filter(i=>!poses.slice(-2).some(p=>p.street===i))
+  poses.push({street:options[Math.floor(Math.random()*options.length)],yaw:(Math.random()-.5)*1.5,scale:.83+Math.random()*.35,mirror:Math.random()<.5?-1:1,seed:Math.random()*10000})
  }
  return sequence[n]
 }
@@ -1076,6 +1163,15 @@ function compose(){
  const stage=distance/9.6,seq=Math.floor(stage),u=stage-seq
 
  const k=select(seq),next=select(seq+1),fade=clamp((u-.61)/.39,0,1),mix=fade*fade*(3-2*fade)
+ streetCue=poses[seq+Number(mix>.5)].street
+ streets.forEach(g=>g.visible=false)
+ for(let i=0;i<2;i++){
+  const pose=poses[seq+i],g=streets[pose.street]
+  const t=i?mix:1-mix
+  g.visible=t>.001
+  g.rotation.y=pose.yaw*.18
+  g.scale.set(pose.mirror,t,1)
+ }
  storySound=k;storyNext=next;storyMix=mix
  for(let j=0;j<acts.length;j++){
   let root=acts[j],amount=j===k?Math.min(1,seq===0?.26+u*1.95: .61+u*1.8, (1-u)/.39):j===next?fade*.61:0
