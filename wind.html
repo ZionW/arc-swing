@@ -604,9 +604,11 @@ const sound=(()=>{
   if(event==='end')chord([392,494,587,784,988,1175])
   if(event==='tap')note(660,880,.09,.12)
  }
+ let objectCue=-1,nextObject=0
  function update(){
   if(!ctx||!wind)return
   const n=ctx.currentTime,active=!paused&&(mode==='free'||mode==='fight'||mode==='story'),speed=active?Math.min(1,Math.abs(v)/4):0
+  if(mode!=='story')objectCue=-1;
   if(lastScene!==id){lastScene=id;nextCall=n+1.8}
   const swell=(.5+.5*Math.sin(n*1.04+.52*Math.sin(n*.41)))**2
   ease(bed.f,[260,420,340,155][id],.3);ease(bed.g,active?[.27,.46,.22,.48][id]*(.72+.28*swell):0,.16)
@@ -614,10 +616,41 @@ const sound=(()=>{
   ease(rustle.g,active?[.015,.09,.115,.009][id]*(.24+swell):0,.12)
   ease(sea.g,active?[.056,.49,.07,.15][id]*(.15+swell):0,.2)
   ease(sea.f,[510,620,1450,350][id]+swell*310,.3)
-  if(active&&mode==='story'&&n>nextCall){
-   nextCall=n+4+Math.random()*6
-   const f=[330,392,494,587,660][Math.floor(distance/10)%5]
-   note(f,f,2,.045,0,'sine',amb);note(f*1.502,f*1.5,2,.026,.16,'sine',amb)
+  if(active&&mode==='story'){
+   const palettes=[
+    [110,330,0.18,450,0.22],[146.83,523,0.08,900,0.05],[196,784,0.04,1600,0.025],
+    [130.81,660,0.055,1150,0.09],[82.41,392,0.21,550,0.32],[98,294,0.26,240,0.08],
+    [174.61,880,0.045,2200,0.04],[73.42,293,0.30,290,0.13],[220,1047,0.055,1300,0.04],[164.81,698,0.12,750,0.09],[130.81,523,.06,260,.04],[98,392,.16,620,.12],[110,660,.16,470,.25]]
+   const A=palettes[storySound],B=palettes[storyNext],m=storyMix,blend=i=>A[i]+(B[i]-A[i])*m
+   ease(bed.f,blend(3),.4);ease(bed.g,blend(2),.4);ease(sea.g,blend(4),.4);ease(sea.f,blend(3)*1.32,.4);ease(rustle.g,storySound===8?.10:.025,.4)
+   const cue=m>.5?storyNext:storySound
+   if(objectCue!==cue){objectCue=cue;nextCall=n+.25;nextObject=n+.55}
+   if(n>nextObject){
+    nextObject=n+1.4+Math.random()*4.5
+    // Short, scene-specific synthesized sound events, separate from the generative score.
+    switch(cue){
+     case 0: note(95,68,1.4,.11,0,'triangle',amb);note(45,37,1.1,.075,.18,'sine',amb);break
+     case 1: case 6: for(let j=0;j<3;j++)note(170,65,.075,.085,j*.21,'triangle',amb);break
+     case 2: note(85,52,.29,.1,0,'triangle',amb);note(460,210,.09,.03,.24,'triangle',amb);break
+     case 3: for(let j=0;j<2;j++)note(1450,810,.052,.035,j*.59,'triangle',amb);break
+     case 4: case 12: note(710,345,.46,.033,0,'sine',amb);note(340,650,.25,.025,.19,'sine',amb);break
+     case 5: case 7: note(55,53,2.1,.055,0,'triangle',amb);break
+     case 8: note(2400,850,.19,.022,0,'triangle',amb);break
+     case 9: note(1250,1720,.13,.025,0,'sine',amb);note(1700,1310,.18,.023,.2,'sine',amb);break
+     case 10: note(146,145,1.9,.06,0,'sine',amb);break
+     case 11: for(let j=0;j<3;j++)note(880,880,.13,.035,j*.37,'sine',amb);break
+    }
+   }
+   if(n>nextCall){
+    const k=m>.5?storyNext:storySound,root=palettes[k][0],sets=[[0,7,12,14],[0,3,7,10],[0,2,7,9],[0,5,7,12],[0,3,10,14],[0,1,7,8],[0,4,7,11],[0,5,12,17],[0,2,5,9],[0,4,9,14],[0,3,7,15],[0,5,10,14],[0,2,7,14]],steps=sets[k]
+    nextCall=n+(k===3?.8:1.4)+Math.random()*2.5
+    for(let j=0;j<2+Math.floor(Math.random()*3);j++){
+     let step=steps[Math.floor(Math.random()*steps.length)],f=root*Math.pow(2,step/12)*(j%2?2:1)
+     note(f,f*(k===7?.985:1),k===3?.21:1.2+Math.random()*1.8,.045,j*(.15+Math.random()*.1),k===3||k===1?'triangle':'sine',amb)
+    }
+    if(k===0||k===7)note(root*.5,root*.47,2.4,.08,0,'triangle',amb)
+    if(k===2||k===8)note(1500,620,.12,.027,.25,'sine',amb)
+   }
   }else if(active&&n>nextCall){
    nextCall=n+5+Math.random()*7
    if(id===2)for(let j=0;j<3;j++)note(1820+j*260,3200-j*320,.145,.044,j*.18,'sine',amb)
@@ -854,13 +887,92 @@ buildSet(B=>{
  }
  for(let j=0;j<20;j++)B(road,0,.006,j-10,36,.006,.035)
 })
+// Original surreal environments, built with modular silhouettes and architectural details.
+buildSet(B=>{ // empty classroom / school corridor
+ for(let s of [-1,1])for(let j=0;j<11;j++){
+ let z=-7-j*2.3,x=s*4.7
+ B(paper,x,2.5,z,.12,5,2.25);B(ink,x-s*.08,2.8,z,.06,1.6,1.3)
+ for(let k=0;k<3;k++)B(gold,x-s*.13,2.1+k*.63,z,.04,.042,1.3)
+ B(ink,s*2.75,.85,z,1.05,.09,.75)
+ for(let k of [-1,1])B(far,s*2.75+k*.44,.43,z,.06,.86,.6)
+ B(red,x*.76,4.85,z,1.8,.13,.27)
+ }
+ for(let j=0;j<15;j++)B(ink,0,.012,-6-j*1.1,4,.01,.12)
+})
+buildSet(B=>{ // rooftop / transmission towers
+ for(let k=0;k<16;k++){
+ let q=k*2.39996,r=8+random()*24,x=r*Math.sin(q),z=r*Math.cos(q),h=6+random()*14
+ for(let s of [-1,1])B(ink,x+s*.65,h*.5,z,.08,h,.1,-s*.06)
+ for(let j=0;j<8;j++){
+ B(far,x,h*j/8,z,1.6,.09,.12)
+ B(ink,x,h*j/8+.6,z,1.95,.055,.07,j%2?.78:-.78)
+ }
+ B(vermilion,x,h,z,.32,.44,.32);B(lamp,x,h+.37,z,.13,.13,.13)
+ }
+ for(let j=0;j<14;j++)B(road,0,.01,j*1.5-10,34,.02,.042)
+})
+buildSet(B=>{ // oversized books and paper sheets
+ for(let j=0;j<74;j++){
+ let q=j*2.4,r=6+random()*25,x=r*Math.sin(q),z=r*Math.cos(q),h=.5+random()*9
+ B(j%3?paper:vermilion,x,h*.5,z,.8,h,.32,.12*Math.sin(j),0,q)
+ B(ink,x,h*.84,z,.86,.045,.36,0,0,q)
+ B(gold,x,h+.05,z,.82,.09,.34,0,0,q)
+ }
+ for(let j=0;j<36;j++){
+ let q=j*2.4,r=5+random()*20
+ B(paper,r*Math.cos(q),6+random()*15,r*Math.sin(q),1.3,.017,.85,j*.7,j*.52,q)
+ }
+})
+buildSet(B=>{ // geometric forest and circular signs
+ for(let j=0;j<65;j++){
+ let q=j*2.4,r=5+random()*29,x=Math.cos(q)*r,z=Math.sin(q)*r,h=2+random()*7
+ B(ink,x,h*.5,z,.09,h,.09)
+ B(j%3?red:paper,x,h,z,1.1,.11,1.1,0,0,q,disk)
+ B(gold,x,h-.35,z,.7,.08,.7,0,0,q,disk)
+ }
+ for(let j=0;j<18;j++)B(j%2?paper:road,0,.008,-5-j*1.3,3.2,.014,.23)
+})
+
+// Three additional original arrangements: an empty auditorium, a crossing, and a suspended aquarium.
+buildSet(B=>{
+ for(let row=0;row<12;row++)for(let col=-5;col<=5;col++){
+  if(col===0)continue
+  let z=-7-row*1.5,x=col*1.16,y=row*.23
+  B(far,x,y+.24,z,.94,.12,.75);B(red,x,y+.61,z+.32,.94,.68,.105)
+  B(ink,x,y+.11,z,.12,.22,.12)
+ }
+ for(let j=0;j<12;j++)B(paper,0,.09+j*.23,-7-j*1.5,.83,.18,1.48)
+ B(ink,0,7,-29,26,12,.35);B(paper,0,7,-28.7,20,8,.08)
+})
+buildSet(B=>{
+ for(let side of [-1,1])for(let j=0;j<15;j++){
+  let x=side*(5+j*1.5),z=-9-j*.8
+  B(ink,x,2.4,z,.11,4.8,.12);B(red,x,4.6,z,.55,.7,.23)
+  B(paper,x,4.6,z+.14,.42,.092,.02)
+  B(j%2?paper:ink,0,.01,-5-j*.8,6,.015,.4)
+  B(far,x,1.05,z+1.8,1.1,2.1,.18)
+ }
+})
+buildSet(B=>{
+ for(let j=0;j<55;j++){
+  let q=j*2.4,r=7+random()*25,x=r*Math.cos(q),z=r*Math.sin(q),h=3+random()*11
+  B(ink,x,h,z,1.25,.025,1.25,0,PI/2,0,hoop)
+  B(j%3?paper:lamp,x,h,z,.7,.16,.24,0,0,q,new T.SphereGeometry(1,10,6))
+  B(red,x+.74,h,z,.37,.22,.045,.25,0,q)
+  B(far,x,h*.5,z,.012,h,.012)
+ }
+})
 const grade=[
  ['#0879a7','#ffefd4','#fff7b0','#ebc99a','#953933','#483750','#fa391f','#fff8bd'],
  ['#940832','#ff611b','#fff6a5','#fa5627','#610f25','#50081b','#ffb32b','#ffe26b'],
  ['#411478','#ff85b2','#fff6de','#fff1dc','#e64264','#77173e','#fa3734','#ffdd87'],
  ['#120f37','#741439','#ff5029','#2a2137','#752337','#3b1b34','#ee2b19','#ffd74d'],
  ['#050d2f','#077dac','#e5f8ff','#123b66','#1a264b','#206d99','#ff2539','#ffc566'],
- ['#f17078','#ffead6','#fffdec','#ffd9ce','#b87989','#7f3465','#d9214a','#ffb641']
+ ['#f17078','#ffead6','#fffdec','#ffd9ce','#b87989','#7f3465','#d9214a','#ffb641'],
+ ['#bfb4a2','#fbf1df','#ffffe8','#d2b598','#793c46','#6c656c','#b4262c','#ffe5a2'],
+ ['#112a48','#f76d58','#ffd37b','#344c62','#293e54','#5a536c','#e34e35','#ffc984'],
+ ['#513276','#f7a4aa','#fff5d6','#e9d9cb','#71345e','#533b78','#c83d51','#ffed94'],
+ ['#066981','#e2ffd8','#ffe8a7','#b7c8af','#265c5f','#496d61','#e74b38','#ffde83'],['#301e42','#bd5246','#fff4c5','#70485b','#211d37','#51324a','#d22943','#ffc676'],['#6d7d94','#e7d6ce','#fff7dd','#bac6c5','#24435f','#48556f','#dc3438','#fff09d'],['#061e43','#46c2c4','#e2fff1','#275d78','#203250','#367b92','#ff9473','#a8ffed']
 ].map(row=>row.map(s=>new T.Color(s)))
 const routes=[[0,1,2,3,4,5],[2,5,3,1,0,4],[1,4,2,0,5,3]]
 // Preserve original transforms. Object order follows each set's architecture.
@@ -901,7 +1013,7 @@ acts.forEach((root,index)=>{
  })
 })
 tracks[0].push({obj:train,offset:.56,base:train.scale.clone()})
-function stageObjects(index,progress,leaving){
+function stageObjects(index,progress,leaving,variation=0){
  const ramp=key=>{
   const x=clamp((progress-.71*key)/.29,0,1)
   return x*x*(3-2*x)
@@ -912,11 +1024,14 @@ function stageObjects(index,progress,leaving){
    const f=ramp(track.offset)
    obj.visible=f>.001;obj.scale.copy(track.base).multiplyScalar(Math.max(.001,f));continue
   }
-  if(track.done&&progress===1)continue
-  track.done=progress===1
+  if(track.done===variation&&progress===1)continue
+  track.done=progress===1?variation:null
   let used=0
   for(const item of pieces){
-   const f=ramp(item.offset)
+   const e0=item.base.elements
+   const cluster=Math.sin(Math.floor(e0[12]/2.8)*12.9898+Math.floor(e0[14]/2.8)*78.233+variation*97.13)
+   if([0,2,6,7,8,9,10,11,12].includes(index)&&Math.abs(e0[12])+Math.abs(e0[14])>9&&cluster<-.82)continue
+   const f=ramp(clamp(item.offset+.08*cluster,0,1))
    if(f<.002)continue
    still.copy(item.base)
    const e=still.elements
@@ -948,17 +1063,26 @@ function shadowStage(on){
  groundShadow.visible=!on
 }
 
-let route=-1
+let route=-1,sequence=[],poses=[],storySound=0,storyNext=0,storyMix=0
+function select(n){
+ while(sequence.length<=n){
+  const recent=sequence.slice(-4),pool=acts.map((_,i)=>i).filter(i=>!recent.includes(i))
+  sequence.push(pool[Math.floor(Math.random()*pool.length)])
+  poses.push({yaw:(Math.random()-.5)*1.5,scale:.83+Math.random()*.35,mirror:Math.random()<.5?-1:1,seed:Math.random()*10000})
+ }
+ return sequence[n]
+}
 function compose(){
  const stage=distance/9.6,seq=Math.floor(stage),u=stage-seq
- const select=n=>routes[(Math.floor(n/6)+route)%routes.length][n%6]
+
  const k=select(seq),next=select(seq+1),fade=clamp((u-.61)/.39,0,1),mix=fade*fade*(3-2*fade)
+ storySound=k;storyNext=next;storyMix=mix
  for(let j=0;j<acts.length;j++){
   let root=acts[j],amount=j===k?Math.min(1,seq===0?.26+u*1.95: .61+u*1.8, (1-u)/.39):j===next?fade*.61:0
   root.visible=amount>.001
   if(!root.visible)continue
-  stageObjects(j,amount,j===k&&u>.61)
-  root.rotation.y=Math.sin((seq+(j===next?1:0))*.72)*.17
+  stageObjects(j,amount,j===k&&u>.61,poses[seq+(j===next?1:0)].seed)
+  const pose=poses[seq+(j===next?1:0)];root.rotation.y=pose.yaw;root.scale.set(pose.scale*pose.mirror,1,pose.scale)
   root.position.y=0
  }
  const colors=[uni.zen.value,uni.rim.value,uni.disc.value,floorInk.color,road.color,far.color,red.color,lamp.color]
@@ -967,7 +1091,7 @@ function compose(){
  uni.night.value=Number(k===4)*(1-mix)+Number(next===4)*mix
  uni.travel.value=q
  uni.sunPos.value.set(.18*Math.cos(q+.6),.29+.165*Math.sin(q*2+1.4),-1).normalize()
- uni.size.value=[.12,.235,.15,.33,.208,.11][k]*(1-mix)+[.12,.235,.15,.33,.208,.11][next]*mix
+ uni.size.value=[.12,.235,.15,.33,.208,.11,.12,.19,.25,.16,.23,.14,.27][k]*(1-mix)+[.12,.235,.15,.33,.208,.11,.12,.19,.25,.16,.23,.14,.27][next]*mix
  uni.eclipse.value=Number(k===2)*(1-mix)+Number(next===2)*mix
  return q
 }
@@ -990,14 +1114,14 @@ function drawStory(){
   const m=flakes[j],f=(j*.618+t*.048+distance*.018)%1
   m.visible=j<40;m.position.set(4.6*Math.sin(j*53+t*.13)+Math.sin(6*f+j),6*(1-f),-3+4*Math.sin(j*29.3))
   m.material.color.copy(j%3?lamp.color:red.color);m.material.opacity=Math.min(1,f*10,(1-f)*10)
-  const dims=[[.032,.012,.006],[.007,.115,.007],[.062,.09,.004],[.018,.018,.018],[.011,.11,.011],[.061,.014,.012]][Math.max(0,current)]
+  const dims=[[.032,.012,.006],[.007,.115,.007],[.062,.09,.004],[.018,.018,.018],[.011,.11,.011],[.061,.014,.012]][Math.max(0,current)%6]
   m.scale.set(...dims);m.rotation.set(t+j,distance+j,t*.7+j)
   if(current===4||current===1)m.rotation.set(0,0,current===1?-.53:.09)
   if(current===2)m.material.color.copy(j%3?paper.color:ink.color)
  }
 }
 function enterStory(){
- route=(route+1)%3
+ route=(route+1)%3;sequence=[];poses=[]
  originalLight.copy(light.color);start(false);mode='story';shadowStage(true);main.className='story';garden.visible=true;world.visible=false
  cv.style.filter='none';distance=0;lastStroke=-1;drag=null
  for(const [m,pair] of savedMats)m.material=pair[1]
