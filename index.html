@@ -79,11 +79,6 @@ main.story canvas{-webkit-touch-callout:none;touch-action:none}
 #look{position:absolute;top:var(--top);right:5%;font-size:12px;background:#13263c73;color:white;border:1px solid #fff5;min-height:34px;padding:6px 13px}
 #entry{position:static}
 @media(max-height:660px){#look{top:5px;right:6px;font-size:10px}#entry{padding-top:26px}}
- .duskRow{display:flex;align-items:center;background:linear-gradient(106deg,#321d34ed,#522f47db);border:1px solid #ffffff50;border-left:3px solid #ffb582;border-radius:13px;padding-right:10px}
-#choices .duskRow #story{flex:1;text-align:left;background:none;border:0;box-shadow:none;color:white;padding:10px 0 10px 17px;font-size:18px;letter-spacing:2px}
-.duskRow small{display:block;margin-top:3px}.looks{display:flex;padding:3px;border-radius:20px;background:#160e23a1}
-.looks button{background:none;color:#fff;padding:9px 12px;font-size:13px;border-radius:18px;border:none;box-shadow:none}
-.looks .chosen{color:#34182b;background:#ffd6ae}
 </style><main class="lobby">
 <img id="photo"  alt=""><canvas></canvas><div class="shade"></div>
 <header><div id="place"><span id="title"></span><span id="tag"></span></div>
@@ -107,7 +102,7 @@ main.story canvas{-webkit-touch-callout:none;touch-action:none}
 <div id="choices">
 <button id="free">自由擺盪 <small>不限時　四季風景</small></button>
 <button id="battle">計時挑戰 <small>30 秒　挑戰最高分</small></button>
-<div class="duskRow"><button id="story">暮色<small>輕點擺盪　長按返回</small></button><div class="looks" role="group" aria-label="暮色風格"><button id="anime">動畫</button><button id="real">擬真</button></div></div><div class="pair"><button id="records">我的紀錄</button><button id="rules">表現分類</button></div>
+<button id="story">暮色<small>輕點擺盪　長按返回</small></button><div class="pair"><button id="records">我的紀錄</button><button id="rules">表現分類</button></div>
 </div></div>
 <div id="book" hidden></div>
 <div id="result" hidden>
@@ -344,7 +339,7 @@ function physicalLight(){
  for(let i=0;i<2;i++)ropes[i].localToWorld(gripCenters[i].set(i?.016:-.016,.607,.008))
  sunVector.subVectors(light.position,light.target.position).normalize()
  const story=mode==='story'
- scene.environment=story&&!realDusk?null:reflections[story?3:id]||null
+ scene.environment=story?null:reflections[id]||null
  scene.environmentIntensity=story?.57:[.68,.74,.83,.94][id]
  if(!story){
   skyFill.color.set([0xd5e9ff,0xc5e5ff,0xfff0d2,0x8eabec][id])
@@ -758,10 +753,10 @@ const cube=new T.BoxGeometry(),draft=new T.Object3D()
 function block(parent,material,x,y,z,w,h,d,geo=cube){
  const m=new T.Mesh(geo,material);m.scale.set(w,h,d);m.position.set(x,y,z);parent.add(m);return m
 }
-const uni={natural:{value:0},size:{value:.15},eclipse:{value:0},zen:{value:new T.Color()},rim:{value:new T.Color()},disc:{value:new T.Color()},sunPos:{value:new T.Vector3()},night:{value:0},travel:{value:0}}
+const uni={size:{value:.15},eclipse:{value:0},zen:{value:new T.Color()},rim:{value:new T.Color()},disc:{value:new T.Color()},sunPos:{value:new T.Vector3()},night:{value:0},travel:{value:0}}
 const skyArt=new T.ShaderMaterial({side:T.BackSide,depthWrite:false,uniforms:uni,
 vertexShader:`varying vec3 ray;void main(){ray=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-fragmentShader:`varying vec3 ray; uniform vec3 zen,rim,disc,sunPos; uniform float natural,night,travel,size,eclipse;
+fragmentShader:`varying vec3 ray; uniform vec3 zen,rim,disc,sunPos; uniform float night,travel,size,eclipse;
 void main(){
  vec3 u=normalize(ray);float rise=clamp(u.y*1.42,0.,1.);
  vec3 col=mix(rim,zen,pow(rise,.66));
@@ -780,12 +775,6 @@ void main(){
  col=mix(col,rim,.18*step(.91,slits)*step(.19,u.y)*step(u.y,.41)*(1.-cover));
  float line=abs(u.y+.075*u.x-.345-.025*sin(travel));
  col=mix(col,disc,.58*(1.-smoothstep(.0006,.002,line))*(1.-night));
- if(natural>.5){
-  vec3 haze=mix(vec3(.93,.52,.31),rim,.36);
-  vec3 deep=mix(vec3(.045,.16,.36),zen,.24);
-  col=mix(haze,deep,1.-exp(-3.9*max(u.y,0.)));
-  col+=vec3(1.,.67,.32)*(.54*exp(-6.*d)+1.4*exp(-44.*d)+1.-smoothstep(.033,.036,d));
- }
  gl_FragColor=vec4(col,1.);
  #include <colorspace_fragment>
 }`})
@@ -1376,53 +1365,12 @@ rig.traverse(m=>{if(m.isMesh&&m.material!==silhouette){
  const toon=new T.MeshToonMaterial({color:prev.color})
  savedMats.set(m,[prev,toon])
 }})
-const waterGrain=weave(32,95,121)
-let realDusk=false
-try{realDusk=localStorage.arcDusk==='real'}catch{}
-function setDusk(value){
- realDusk=value
- $('#anime').className=value?'':'chosen'
- $('#real').className=value?'chosen':''
- $('#anime').setAttribute?.('aria-pressed',String(!value))
- $('#real').setAttribute?.('aria-pressed',String(value))
- try{localStorage.arcDusk=value?'real':'anime'}catch{}
-}
-$('#anime').onclick=()=>setDusk(false)
-$('#real').onclick=()=>setDusk(true)
-setDusk(realDusk)
-const duskPairs=[],surfaces=new Map()
-garden.traverse(obj=>{
- const m=obj.material
- if(!m?.isMeshToonMaterial)return
- if(!surfaces.has(m)){
-  const wet=ripples.some(g=>g.children[2].material===m)
-  const p=new T.MeshStandardMaterial({roughness:wet?.17:m===ink?.48:.79,metalness:wet?.21:m===ink?.22:.01,bumpMap:wet?waterGrain:grainMap,bumpScale:wet?.044:.003})
-  p.color=m.color;p.emissive=m.emissive;p.emissiveIntensity=m.emissiveIntensity
-  surfaces.set(m,p)
- }
- duskPairs.push([obj,m,surfaces.get(m)])
-})
-function duskLook(){
- if(realDusk&&!textures[3])loadView(3)
- for(const [obj,m,p] of duskPairs)obj.material=realDusk?p:m
- uni.natural.value=Number(realDusk)
- scene.fog=realDusk?new T.FogExp2(0xd2a39a,.032):null
- skyFill.color.set(realDusk?0xb6d4ff:0xfffaff)
- skyFill.groundColor.set(realDusk?0xcb9675:0xc5b39e)
-}
-
 function drawStory(){
  const q=compose()
  light.position.set(-32*Math.cos(q),32+7*Math.sin(q),-33)
  light.color.copy(uni.disc.value).lerp(chalk.color,.54);light.intensity=2.68-uni.night.value*.58
  groundShadow.material.opacity=.64-uni.night.value*.28
  train.position.set((distance%9.6)*6.3-32,.7,-16)
- if(realDusk){
-  scene.fog.color.set(0xeaa882).lerp(uni.rim.value,.35)
-  waterGrain.offset.set(.008*t,.023*t)
-  light.position.copy(uni.sunPos.value).multiplyScalar(49);light.position.y+=7
-  light.color.set(0xffcc91);light.intensity=2.25
- }
  const current=acts.findIndex(o=>o.visible)
  for(let j=0;j<flakes.length;j++){
   const m=flakes[j],f=(j*.618+t*.048+distance*.018)%1
@@ -1438,8 +1386,8 @@ function enterStory(){
  route=(route+1)%3;sequence=[];poses=[]
  originalLight.copy(light.color);start(false);mode='story';shadowStage(true);main.className='story';garden.visible=true;world.visible=false
  cv.style.filter='none';distance=0;lastStroke=-1;drag=null
- for(const [m,pair] of savedMats)m.material=pair[realDusk?0:1]
- duskLook();drawStory()
+ for(const [m,pair] of savedMats)m.material=pair[1]
+ skyFill.color.set(0xfffaff);skyFill.groundColor.set(0xc5b39e);drawStory()
 }
 function leaveStory(){
  clearTimeout(holdTimer);press=null;scene.fog=null;garden.visible=false;world.visible=true;shadowStage(false)
