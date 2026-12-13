@@ -127,7 +127,7 @@ let light=new T.DirectionalLight(0xfff3dc,2);light.position.set(-3,6,-2);scene.a
 const sphere=new T.SphereGeometry(1,24,16),mats={}
 function part(p,x,y,z,w,h,d,color,g=sphere){
 let m=new T.Mesh(g,mats[color]??=new T.MeshStandardMaterial({color,roughness:.85}));m.scale.set(w,h,d);m.position.set(x,y,z);p.add(m);return m}
-let legs=[],ropes=[]
+let legs=[],ropes=[],originalLimbs=[]
 for(let side of [-1,1]){
 let rope=new T.Group;rig.add(rope);ropes.push(rope);rope.position.set(side*.34,-3.5,-.43);rope.rotation.x=.122
 for(let j=0;j<3;j++){
@@ -135,7 +135,7 @@ let pts=[]
 for(let k=0;k<=640;k++){let q=k*.62+j*2*Math.PI/3;pts.push(new T.Vector3(.006*Math.sin(q),k*3.55/640,.006*Math.cos(q)))}
 part(rope,0,0,0,1,1,1,[0xb58b55,0xe1bd87,0xcfa46a][j],new T.TubeGeometry(new T.CatmullRomCurve3(pts),640,.008,6))}
 let leg=new T.Group;rig.add(leg);legs.push(leg);leg.position.set(side*.137,-3.33,-.46)
-part(rig,side*.137,-3.36,-.21,.124,.134,.36,0x304359)
+originalLimbs.push(leg,part(rig,side*.137,-3.36,-.21,.124,.134,.36,0x304359))
 part(leg,0,-.19,0,.104,.32,.113,0x304359)
 part(leg,0,-.45,0,.079,.105,.078,0xe6e1d4)
 part(leg,0,-.555,-.066,.094,.046,.175,0xb58862)
@@ -212,7 +212,7 @@ function span(parent,A,B,r1,r2,col){
  return piece
 }
 function grip(r,s){
- const hand=new T.Group();hand.position.y=.607;hand.scale.x=s;r.add(hand)
+ const hand=new T.Group();hand.position.y=.607;hand.scale.x=s;r.add(hand);originalLimbs.push(hand)
  const skin=0xf1b18a, shade=0xd88d68, pink=0xffc29d,coat=0x244565,cream=0xffedcc
  // Wrist runs toward the elbow outside the rider's field of view.
  span(hand,[.025,-.029,.036],[.071,-.14,.136],.036,.046,skin)
@@ -1386,6 +1386,97 @@ rig.traverse(m=>{if(m.isMesh&&m.material!==silhouette){
  const toon=new T.MeshToonMaterial({color:prev.color})
  savedMats.set(m,[prev,toon])
 }})
+// Sections in millimetres. Local joints pivot at the rope, wrist, knee and ankle.
+const riderJoints=[]
+function joint(parent,x=0,y=0,z=0){
+ const g=new T.Group();parent.add(g);g.position.set(x/1000,y/1000,z/1000);return g
+}
+function surface(code,color,roughness){
+ const m=mats[code].clone();m.color.set(color);m.roughness=roughness
+ m.onBeforeCompile=mats[code].onBeforeCompile
+ return m
+}
+const dermis=surface(0xf1b18a,0xd99772,.51),nailBed=surface(0xffdac5,0xf4bda8,.31)
+const denim=surface(0x304359,0x293c53,.82),thread=surface(0x304359,0x53647a,.8)
+const leather=surface(0xe7dfcd,0xf6f3ed,.54),trim=surface(0xe7dfcd,0xcac7be,.66)
+const rubber=surface(0xe7dfcd,0x766454,.89),laces=surface(0xffedcc,0xfffcf2,.9)
+dermis.vertexColors=true;denim.vertexColors=true
+dermis.bumpScale=.00032
+function loft(parent,m,rows,vertical=false,folds=0,boxy=1){
+ const path=new T.CatmullRomCurve3(rows.map(r=>new T.Vector3(...r.slice(0,3)) ),false,'catmullrom',.38)
+ const N=folds?64:(rows.length-1)*4,M=folds?36:24
+ const pos=[],uv=[],colors=[],idx=[],axis=new T.Vector3(vertical?0:1,vertical?1:0,0)
+ for(let i=0;i<=N;i++){
+  const t=i/N,k=t*(rows.length-1),j=Math.min(rows.length-2,Math.floor(k)),f=k-j
+  const point=path.getPoint(t),tan=path.getTangent(t),b=tan.clone().cross(axis).normalize(),u=b.clone().cross(tan)
+  const interp=l=>(rows[j][l]??1)*(1-f)+(rows[j+1][l]??1)*f
+  for(let h=0;h<=M;h++){
+   const q=h/M*Math.PI*2,c=Math.cos(q),s=Math.sin(q),pow=x=>Math.sign(x)*Math.pow(Math.abs(x),boxy)
+   const pleat=folds*(.2+.8*Math.pow(Math.cos(t*Math.PI),6))*Math.sin(t*54+2.6*c+1.7*Math.sin(t*17+s*2))*Math.sin(t*3.14159)**.25
+   const p=point.clone().addScaledVector(u,(interp(3)+pleat)*pow(c)).addScaledVector(b,(interp(4)+pleat)*pow(s))
+   pos.push(p.x*.001,p.y*.001,p.z*.001);uv.push(h/M,t)
+   let v=interp(5)*(1+pleat*.034)
+   colors.push(v,v,v)
+   const a=i*(M+1)+h
+   if(i<N&&h<M)idx.push(a,a+1,a+M+1,a+1,a+M+2,a+M+1)
+  }
+ }
+ const g=new T.BufferGeometry()
+ for(let [name,data,n] of [['position',pos,3],['uv',uv,2],['color',colors,3]])g.setAttribute(name,new T.Float32BufferAttribute(data,n))
+ g.setIndex(idx);g.computeVertexNormals()
+ const mesh=new T.Mesh(g,m);mesh.castShadow=mesh.receiveShadow=true;parent.add(mesh);return mesh
+}
+function cord(parent,m,r,pts){
+ const g=new T.TubeGeometry(new T.CatmullRomCurve3(pts.map(p=>new T.Vector3(...p).multiplyScalar(.001))),14,r*.001,6)
+ const o=new T.Mesh(g,m);parent.add(o);return o
+}
+for(let i=0;i<2;i++){
+ const side=i?1:-1,hand=joint(ropes[i],0,607,0);hand.scale.x=side
+ const wrist=joint(hand,32,-23,32)
+ const palm=loft(hand,dermis,[[54,-66,74,25,22],[43,-44,49,30,26],[34,-24,24,31,30],[31,4,12,27,35],[27,31,6,22,30],[23,44,2,15,19],[22,49,1,0,0]])
+ loft(wrist,denim,[[15,-23,26,0,0],[17,-28,32,42,38],[25,-56,59,49,47],[56,-123,129,59,57],[133,-378,341,88,85]],false,5)
+ loft(wrist,trim,[[12,-20,23,0,0],[13,-20,24,39,37],[16,-27,30,39,37],[16,-28,31,0,0]])
+ for(let j=0;j<4;j++){
+  let h=33-j*21,r=[10.6,11,10.4,9.2][j],z=20-j*1.8
+  const path=[[35,h-4,2,1,1],[31,h,-14,r,r+2],[20,h,-23,r,r],[3,h,-25,r,r+.8],[-12,h,-22,r,r, .86],[-21,h,-13,r,r+.9],[-24,h,-4,r*.94,r,.88],[-23,h,3,r*.86,r*.86,.76],[-19,h+1,z-5,r*.92,r*.87],[-15,h+2,z,r*.74,r*.76],[-12,h+2,z+3,0,0]]
+  loft(hand,dermis,path,true)
+  loft(hand,nailBed,[[-30,h,8,0,0],[-28,h,12,5,.95],[-24,h+1,z,5.6,1],[-21,h+2,z+2,4,.9],[-20,h+2,z+2.6,0,0]],true)
+ }
+ loft(hand,dermis,[[29,-29,39,10,10],[21,-12,42,20,18],[10,9,42,17,15],[0,23,39,14,14],[-11,30,36,13,13,.89],[-23,33,32,12,12],[-32,33,26,9,10],[-37,33,24,0,0]],true)
+ loft(hand,nailBed,[[-16,33,48,0,0],[-20,33,47,6,1.3],[-29,33,42,7,1.5],[-34,33,38,5,1],[-35,33,37,0,0]],true)
+ const hip=joint(rig,side*121,-3380,-36),knee=joint(hip,side*9,17,-426),ankle=joint(knee,0,-422,0)
+ loft(hip,denim,[[0,0,68,86,90],[0,0,-95,104,104],[4,10,-269,91,88],[9,17,-386,78,79],[9,19,-430,76,74],[9,18,-477,61,53],[9,17,-502,0,0]],false,6)
+ loft(knee,denim,[[0,55,0,0,0],[0,31,0,65,60],[0,-7,-3,76,73],[0,-62,0,69,67,.85],[0,-143,9,68,69],[0,-269,6,53,54],[0,-340,0,49,48],[0,-374,0,54,51],[0,-386,0,50,50],[0,-388,0,0,0]],false,6)
+ cord(knee,thread,1.6,[[side*53,4,49],[side*48,-100,52],[side*38,-278,42],[side*36,-374,35]])
+ loft(ankle,laces,[[0,82,0,38,39],[0,15,0,39,40],[0,-24,0,37,41]])
+ const sole=[[0,0,68,0,0],[0,0,57,36,12],[0,0,23,48,13],[0,0,-68,45,12],[0,2,-146,57,12],[-side*4,7,-191,50,11],[-side*5,14,-214,30,8],[-side*5,15,-222,0,0]]
+ for(let j=0;j<2;j++)loft(ankle,j?leather:rubber,sole.map(([x,y,z,w,h])=>[x,y-(j?59:74),z,w,h*(j?1:.45)]),false,0,.4)
+ loft(ankle,leather,[[0,-24,62,0,0],[0,-17,48,42,43],[0,-10,12,45,49],[0,-12,-44,46,47],[0,-23,-99,48,35],[0,-28,-147,54,27],[-side*4,-27,-187,46,22],[-side*5,-25,-210,28,14],[-side*5,-25,-217,0,0]],false,0,.72)
+ loft(ankle,trim,[[0,26,-33,0,0],[0,27,-39,25,9],[0,9,-106,27,7],[0,6,-118,0,0]])
+ for(let s of [-1,1]){
+  cord(ankle,trim,3,[[s*39,6,-27],[s*48,-16,-85],[s*54,-27,-148],[s*39,-16,-191],[0,-14,-210]])
+  for(let j=0;j<5;j++){
+   const z=-38-14*j,y=38-4*j
+   cord(ankle,laces,3.1,[[s*29,y-9,z],[0,y+1,z-7],[-s*27,y-14,z-14]])
+  }
+ }
+ riderJoints.push({hand,palm,wrist,hip,knee,ankle,side})
+}
+function poseRider(){
+ const cartoon=mode==='story'
+ for(const obj of originalLimbs)obj.visible=cartoon
+ for(const {hand,palm,wrist,hip,knee,ankle,side} of riderJoints){
+  hand.visible=hip.visible=!cartoon
+  if(cartoon)continue
+  const load=Math.min(1,.17*v*v+.45*kick),reach=Math.tanh(.53*v+.56*Math.sin(a)+.85*kick)
+  palm.scale.x=1+.048*load
+  wrist.rotation.x=.075*reach;hand.rotation.y=side*(.042*reach+.015*load)
+  hip.rotation.x=.055+.095*reach+.012*side
+  knee.rotation.x=1.02+.49*reach+.025*side
+  ankle.rotation.x=-.07-.105*reach+.04*Math.sin(a);ankle.rotation.y=-side*.092
+ }
+}
+
 function drawStory(){
  const q=compose()
  light.position.set(-32*Math.cos(q),32+7*Math.sin(q),-33)
@@ -1458,7 +1549,7 @@ function frame(now){
 const easing=1-Math.exp(-dt*9)
 lookX+=(aimX-lookX)*easing;lookY+=(aimY-lookY)*easing
 rig.rotation.x=a;cam.rotation.set(-.188+y-.13*Math.sin(a)+lookY,x+lookX,0,'YXZ')
-for(let l of legs)l.rotation.x=1+.35*v+.45*kick
+poseRider();for(let l of legs)l.rotation.x=1+.35*v+.45*kick
 air()
 if(mode==='story'){
  drawStory()
