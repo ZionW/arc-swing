@@ -79,6 +79,11 @@ main.story canvas{-webkit-touch-callout:none;touch-action:none}
 #look{position:absolute;top:var(--top);right:5%;font-size:12px;background:#13263c73;color:white;border:1px solid #fff5;min-height:34px;padding:6px 13px}
 #entry{position:static}
 @media(max-height:660px){#look{top:5px;right:6px;font-size:10px}#entry{padding-top:26px}}
+ .duskRow{display:flex;align-items:center;background:linear-gradient(106deg,#321d34ed,#522f47db);border:1px solid #ffffff50;border-left:3px solid #ffb582;border-radius:13px;padding-right:10px}
+#choices .duskRow #story{flex:1;text-align:left;background:none;border:0;box-shadow:none;color:white;padding:10px 0 10px 17px;font-size:18px;letter-spacing:2px}
+.duskRow small{display:block;margin-top:3px}.looks{display:flex;padding:3px;border-radius:20px;background:#160e23a1}
+.looks button{background:none;color:#fff;padding:9px 12px;font-size:13px;border-radius:18px;border:none;box-shadow:none}
+.looks .chosen{color:#34182b;background:#ffd6ae}
 </style><main class="lobby">
 <img id="photo"  alt=""><canvas></canvas><div class="shade"></div>
 <header><div id="place"><span id="title"></span><span id="tag"></span></div>
@@ -102,7 +107,7 @@ main.story canvas{-webkit-touch-callout:none;touch-action:none}
 <div id="choices">
 <button id="free">自由擺盪 <small>不限時　四季風景</small></button>
 <button id="battle">計時挑戰 <small>30 秒　挑戰最高分</small></button>
-<button id="story">暮色<small>輕點擺盪　長按返回</small></button><div class="pair"><button id="records">我的紀錄</button><button id="rules">表現分類</button></div>
+<div class="duskRow"><button id="story">暮色<small>輕點擺盪　長按返回</small></button><div class="looks" role="group" aria-label="暮色風格"><button id="anime">動畫</button><button id="real">擬真</button></div></div><div class="pair"><button id="records">我的紀錄</button><button id="rules">表現分類</button></div>
 </div></div>
 <div id="book" hidden></div>
 <div id="result" hidden>
@@ -154,7 +159,7 @@ for(let n=0;n<pos.count;n++){
 const world=new T.Mesh(dome,new T.MeshBasicMaterial({side:T.FrontSide}))
 world.rotation.y=-Math.PI/2
 scene.add(world)
-const loader=new T.TextureLoader(),textures=[]
+const loader=new T.TextureLoader(),textures=[],reflections=[]
 function blend(tex){
  const source=tex.image,w=source.width,h=source.height
  const img=document.createElement('canvas');img.width=w;img.height=h
@@ -175,10 +180,18 @@ function blend(tex){
    for(let col=0;col<w;col++){let idx=(row*w+col)*4+ch;data[idx]=avg+(data[idx]-avg)*d/fade}
   }
  }
- ctx.putImageData(pixels,0,0);tex.image=img;tex.needsUpdate=true
+ ctx.putImageData(pixels,0,0)
+ const env=document.createElement('canvas');env.width=512;env.height=256
+ env.getContext('2d').drawImage(img,0,0,512,256)
+ const probe=new T.CanvasTexture(env)
+ probe.mapping=T.EquirectangularReflectionMapping;probe.colorSpace=T.SRGBColorSpace
+ reflections[textures.indexOf(tex)]=probe
+ tex.image=img;tex.needsUpdate=true
 }
-function choose(j){
+function loadView(j){
  if(!textures[j]){let tex=loader.load(images[j],blend);tex.colorSpace=T.SRGBColorSpace;tex.wrapS=T.RepeatWrapping;textures[j]=tex}
+}
+function choose(j){loadView(j)
  world.material.map=textures[j];world.material.needsUpdate=true
 }
 const beam=new T.CylinderGeometry(1,1,1,24)
@@ -288,6 +301,59 @@ scene.traverse(m=>{
 })
 const skies=[[-3,13,7,.29],[4,14,6,.37],[-3,11,8,.45],[4,10,8,.23]]
 const direction=new T.Vector3()
+const gripCenters=[new T.Vector3(),new T.Vector3()],sunVector=new T.Vector3()
+function weave(u,v,grain){
+ const bytes=new Uint8Array(128*128)
+ for(let i=0;i<bytes.length;i++){
+  let x=i%128,y=i>>7
+  bytes[i]=128+grain*(Math.random()-.5)+30*Math.cos((x+y)*Math.PI/4)*Math.cos((x-y)*Math.PI/4)
+ }
+ const map=new T.DataTexture(bytes,128,128,T.RedFormat)
+ map.wrapS=map.wrapT=T.RepeatWrapping;map.repeat.set(u,v)
+ map.generateMipmaps=true;map.minFilter=T.LinearMipMapLinearFilter;map.magFilter=T.LinearFilter;map.needsUpdate=true
+ return map
+}
+const fabric=weave(8,5,95),hemp=weave(75,2,143),grainMap=weave(3,3,170)
+function finishSurface(codes,roughness,metalness,map,scale){
+ for(let code of codes)Object.assign(mats[code],{roughness,metalness,bumpMap:map,bumpScale:scale})
+}
+finishSurface([0x304359,0x244565,0x193859,0xffedcc,0xe6e1d4,0xe7dfcd],.81,0,fabric,.0016)
+finishSurface([0xb58b55,0xe1bd87,0xcfa46a],.86,0,hemp,.00065)
+finishSurface([0xb89150,0x374251,0xdcb467],.29,.83,grainMap,.0001)
+finishSurface([0xf1b18a,0xd88d68,0xffc29d],.56,0,grainMap,.00012)
+finishSurface([0xffdac5,0xffd3b8],.32,0,null,0)
+wood.anisotropy=4
+for(let m of Object.values(mats)){
+ if(m.map===wood){m.roughness=.58;m.bumpScale=.003}
+ // Trace the sun ray against two moving palm proxies, in view space.
+ m.onBeforeCompile=shader=>{
+  shader.uniforms.palms={value:gripCenters};shader.uniforms.sunRay={value:sunVector}
+  shader.fragmentShader='uniform vec3 palms[2],sunRay;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+   vec3 rayDir=normalize(mat3(viewMatrix)*sunRay);
+   for(int j=0;j<2;j++){
+    vec3 delta=(viewMatrix*vec4(palms[j],1.)).xyz+vViewPosition;
+    float along=dot(delta,rayDir);
+    float radius=length(delta-along*rayDir);
+    float blocked=(1.-smoothstep(.032,.048+.07*max(along,0.),radius))*smoothstep(.032,.061,along)*(1.-smoothstep(.22,.48,along));
+    outgoingLight*=1.-.45*blocked;
+   }
+   #include <opaque_fragment>`)
+ }
+}
+function physicalLight(){
+ for(let i=0;i<2;i++)ropes[i].localToWorld(gripCenters[i].set(i?.016:-.016,.607,.008))
+ sunVector.subVectors(light.position,light.target.position).normalize()
+ const story=mode==='story'
+ scene.environment=story&&!realDusk?null:reflections[story?3:id]||null
+ scene.environmentIntensity=story?.57:[.68,.74,.83,.94][id]
+ if(!story){
+  skyFill.color.set([0xd5e9ff,0xc5e5ff,0xfff0d2,0x8eabec][id])
+  skyFill.groundColor.set([0xdbeafe,0xe1bea0,0xd39855,0x93665e][id])
+  skyFill.intensity=scene.environment?.86:1.45
+  light.intensity=[1.85,2.48,2.15,1.36][id]
+ }
+}
+
 function lighting(){
  const [sx,sy,sz,opacity]=skies[id]
  light.position.set(sx,sy,sz);groundShadow.material.opacity=opacity
@@ -692,10 +758,10 @@ const cube=new T.BoxGeometry(),draft=new T.Object3D()
 function block(parent,material,x,y,z,w,h,d,geo=cube){
  const m=new T.Mesh(geo,material);m.scale.set(w,h,d);m.position.set(x,y,z);parent.add(m);return m
 }
-const uni={size:{value:.15},eclipse:{value:0},zen:{value:new T.Color()},rim:{value:new T.Color()},disc:{value:new T.Color()},sunPos:{value:new T.Vector3()},night:{value:0},travel:{value:0}}
+const uni={natural:{value:0},size:{value:.15},eclipse:{value:0},zen:{value:new T.Color()},rim:{value:new T.Color()},disc:{value:new T.Color()},sunPos:{value:new T.Vector3()},night:{value:0},travel:{value:0}}
 const skyArt=new T.ShaderMaterial({side:T.BackSide,depthWrite:false,uniforms:uni,
 vertexShader:`varying vec3 ray;void main(){ray=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-fragmentShader:`varying vec3 ray; uniform vec3 zen,rim,disc,sunPos; uniform float night,travel,size,eclipse;
+fragmentShader:`varying vec3 ray; uniform vec3 zen,rim,disc,sunPos; uniform float natural,night,travel,size,eclipse;
 void main(){
  vec3 u=normalize(ray);float rise=clamp(u.y*1.42,0.,1.);
  vec3 col=mix(rim,zen,pow(rise,.66));
@@ -714,6 +780,12 @@ void main(){
  col=mix(col,rim,.18*step(.91,slits)*step(.19,u.y)*step(u.y,.41)*(1.-cover));
  float line=abs(u.y+.075*u.x-.345-.025*sin(travel));
  col=mix(col,disc,.58*(1.-smoothstep(.0006,.002,line))*(1.-night));
+ if(natural>.5){
+  vec3 haze=mix(vec3(.93,.52,.31),rim,.36);
+  vec3 deep=mix(vec3(.045,.16,.36),zen,.24);
+  col=mix(haze,deep,1.-exp(-3.9*max(u.y,0.)));
+  col+=vec3(1.,.67,.32)*(.54*exp(-6.*d)+1.4*exp(-44.*d)+1.-smoothstep(.033,.036,d));
+ }
  gl_FragColor=vec4(col,1.);
  #include <colorspace_fragment>
 }`})
@@ -1304,12 +1376,53 @@ rig.traverse(m=>{if(m.isMesh&&m.material!==silhouette){
  const toon=new T.MeshToonMaterial({color:prev.color})
  savedMats.set(m,[prev,toon])
 }})
+const waterGrain=weave(32,95,121)
+let realDusk=false
+try{realDusk=localStorage.arcDusk==='real'}catch{}
+function setDusk(value){
+ realDusk=value
+ $('#anime').className=value?'':'chosen'
+ $('#real').className=value?'chosen':''
+ $('#anime').setAttribute?.('aria-pressed',String(!value))
+ $('#real').setAttribute?.('aria-pressed',String(value))
+ try{localStorage.arcDusk=value?'real':'anime'}catch{}
+}
+$('#anime').onclick=()=>setDusk(false)
+$('#real').onclick=()=>setDusk(true)
+setDusk(realDusk)
+const duskPairs=[],surfaces=new Map()
+garden.traverse(obj=>{
+ const m=obj.material
+ if(!m?.isMeshToonMaterial)return
+ if(!surfaces.has(m)){
+  const wet=ripples.some(g=>g.children[2].material===m)
+  const p=new T.MeshStandardMaterial({roughness:wet?.17:m===ink?.48:.79,metalness:wet?.21:m===ink?.22:.01,bumpMap:wet?waterGrain:grainMap,bumpScale:wet?.044:.003})
+  p.color=m.color;p.emissive=m.emissive;p.emissiveIntensity=m.emissiveIntensity
+  surfaces.set(m,p)
+ }
+ duskPairs.push([obj,m,surfaces.get(m)])
+})
+function duskLook(){
+ if(realDusk&&!textures[3])loadView(3)
+ for(const [obj,m,p] of duskPairs)obj.material=realDusk?p:m
+ uni.natural.value=Number(realDusk)
+ scene.fog=realDusk?new T.FogExp2(0xd2a39a,.032):null
+ skyFill.color.set(realDusk?0xb6d4ff:0xfffaff)
+ skyFill.groundColor.set(realDusk?0xcb9675:0xc5b39e)
+}
+
 function drawStory(){
  const q=compose()
  light.position.set(-32*Math.cos(q),32+7*Math.sin(q),-33)
  light.color.copy(uni.disc.value).lerp(chalk.color,.54);light.intensity=2.68-uni.night.value*.58
  groundShadow.material.opacity=.64-uni.night.value*.28
  train.position.set((distance%9.6)*6.3-32,.7,-16)
+ if(realDusk){
+  scene.fog.color.set(0xeaa882).lerp(uni.rim.value,.35)
+  waterGrain.offset.set(.008*t,.023*t)
+  light.position.copy(uni.sunPos.value).multiplyScalar(49);light.position.y+=7
+  light.color.set(0xffcc91);light.intensity=2.25
+ }
  const current=acts.findIndex(o=>o.visible)
  for(let j=0;j<flakes.length;j++){
   const m=flakes[j],f=(j*.618+t*.048+distance*.018)%1
@@ -1325,11 +1438,11 @@ function enterStory(){
  route=(route+1)%3;sequence=[];poses=[]
  originalLight.copy(light.color);start(false);mode='story';shadowStage(true);main.className='story';garden.visible=true;world.visible=false
  cv.style.filter='none';distance=0;lastStroke=-1;drag=null
- for(const [m,pair] of savedMats)m.material=pair[1]
- drawStory()
+ for(const [m,pair] of savedMats)m.material=pair[realDusk?0:1]
+ duskLook();drawStory()
 }
 function leaveStory(){
- clearTimeout(holdTimer);press=null;garden.visible=false;world.visible=true;shadowStage(false)
+ clearTimeout(holdTimer);press=null;scene.fog=null;garden.visible=false;world.visible=true;shadowStage(false)
  for(const [m,pair] of savedMats)m.material=pair[0]
  light.color.copy(originalLight);light.intensity=2;cv.style.filter=id===3?'brightness(.94)':'none'
  menu()
@@ -1380,7 +1493,7 @@ for(let l of legs)l.rotation.x=1+.35*v+.45*kick
 air()
 if(mode==='story'){
  drawStory()
- sound.update();renderer?.render(scene,cam);requestAnimationFrame(frame);return
+ physicalLight();sound.update();renderer?.render(scene,cam);requestAnimationFrame(frame);return
 }
 let phase=wrap(a)
 let beat=timing(),nowInside=Math.abs(beat.err)<=.16
@@ -1394,6 +1507,6 @@ if(mode==='fight'&&elapsed>=0){
  if(elapsed>=30)finish()
 }
 $('#turns').textContent=turns+' 圈　'+Math.round(Math.abs(phase)*180/Math.PI)+'°'
-$('i').style.left='calc('+(marker(beat.err))+'% - 9px)';sound.update();renderer?.render(scene,cam);requestAnimationFrame(frame)}
+$('i').style.left='calc('+(marker(beat.err))+'% - 9px)';physicalLight();sound.update();renderer?.render(scene,cam);requestAnimationFrame(frame)}
 requestAnimationFrame(frame)
 </script></html>
