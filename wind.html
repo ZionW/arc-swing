@@ -86,7 +86,7 @@ main.story canvas{-webkit-touch-callout:none;touch-action:none}
 <button id="clear" aria-label="切換純風景">⛶</button><button id="pause" aria-label="暫停與設定">Ⅱ</button></header>
 <div id="turns"></div><div id="judge"></div><div id="combo"></div><div id="call"></div>
 <div id="xp"></div><div id="guide"><span id="tip"></span><div id="line"><i></i></div></div>
-<footer><button id="gyro">體感蹬腿</button><button id="pump">蹬腿</button><button id="reset">回正</button></footer>
+<footer><button id="gyro">開啟視角感應</button><button id="pump">蹬腿</button><button id="reset">回正</button></footer>
 <section id="options" hidden>
 <div class="stripe">WIND　 /　 PAUSE</div>
 <h2>已暫停</h2>
@@ -379,7 +379,7 @@ let history=[],previousDir=0,feedbackUntil=0
 // Predict by integrating the undamped local trajectory toward its nearest bottom.
 let sweepSign=1,previousError=-1,acceptedAt=-100,pointerX=4,stamp=0
 function marker(err){
- if(mode!=='fight')return 50+clamp(err/.6,-1,1)*46
+ if(mode!=='fight'&&mode!=='free')return 50+clamp(err/.6,-1,1)*46
  // Reverse the meter on a new beat, including full loops where angular velocity does not reverse.
  if(previousError>.16&&err<-.16)sweepSign=-sweepSign
  previousError=err
@@ -392,7 +392,7 @@ function marker(err){
  return pointerX
 }
 function timing(){
- if(mode==='fight'&&t-acceptedAt<.18)return {err:t-acceptedAt}
+ if((mode==='fight'||mode==='free')&&t-acceptedAt<.18)return {err:t-acceptedAt}
 
  const ph=wrap(a),speed=Math.abs(v),dir=Math.sign(v)||-Math.sign(ph)||1
  const energy=1-Math.cos(ph)+v*v/5.606
@@ -431,7 +431,7 @@ function pump(soft=false){if(mode==="story")return;
  const {err,amp,dir}=timing(),abs=Math.abs(err)
  last=t;round.taps++
  if(abs>.16){breakBeat(err<0?'稍早了':'稍晚了');return}
- kick=soft?.35:1;if(mode==='fight')acceptedAt=t-err;hit=true;inside=true;rhythm(true)
+ kick=soft?.35:1;acceptedAt=t-err;hit=true;inside=true;rhythm(true)
  const exact=abs<=.075;sound.play(exact?"great":"hit")
  round.hits++;round.soft+=Number(soft);round.perfect+=Number(exact)
  round.chain=Math.max(round.chain,combo);round.score+=(exact?200:100)+combo*10
@@ -459,13 +459,13 @@ function orient(e){
  const rad=Math.PI/180
  const current=new T.Quaternion().setFromEuler(new T.Euler(e.beta*rad,e.gamma*rad,(e.alpha||0)*rad,'ZXY'))
  current.multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0,0,1),-(window.screen?.orientation?.angle??window.orientation??0)*rad))
- if(!neutral){neutral=current.clone().invert();clearTimeout(lookTimer);lookLabel('視角感應已開啟')}
+ if(!neutral){neutral=current.clone().invert();clearTimeout(lookTimer);lookLabel('關閉視角感應')}
  const delta=new T.Euler().setFromQuaternion(neutral.clone().multiply(current),'YXZ')
  const soften=(val,max)=>Math.sign(val)*Math.min(max,Math.max(0,Math.abs(val)-.018)*.34)
  aimX=soften(delta.y+.48*delta.z,8*rad)
  aimY=soften(delta.x,5*rad)
 }
-function lookLabel(s){$('#look').textContent=$('#lookPause').textContent=s}
+function lookLabel(s){$('#look').textContent=$('#lookPause').textContent=$('#gyro').textContent=s;$('#gyro').className=lookOn?'on':''}
 function stopLook(s){lookOn=false;removeEventListener('deviceorientation',orient);clearTimeout(lookTimer);neutral=null;aimX=aimY=0;lookLabel(s)}
 async function toggleLook(){
  if(lookOn)return stopLook('開啟視角感應')
@@ -478,22 +478,10 @@ async function toggleLook(){
   lookTimer=setTimeout(()=>stopLook('未收到訊號 · 重試'),4500)
  }catch{stopLook('感應未啟用 · 重試')}
 }
-$('#look').onclick=$('#lookPause').onclick=toggleLook
+$('#look').onclick=$('#lookPause').onclick=$('#gyro').onclick=toggleLook
 
 function center(){neutral=null;aimX=aimY=lookX=lookY=0;x=y=tilt=0;base=null;armed=true}
 const resetRide=()=>{center();a=-.32;v=0;kick=0;history=[];previousDir=0;last=-1;combo=0;hit=false;inside=false;badge.innerHTML=""};addEventListener('orientationchange',center)
-function sensor(e){if(mode==="story")return;if(!gyro||e.beta==null||e.gamma==null)return
-let b=e.beta*Math.PI/180,g=e.gamma*Math.PI/180,h=(screen.orientation?.angle??window.orientation??0)*Math.PI/180
-let q=Math.atan2(Math.sin(b)*Math.cos(h)+Math.cos(b)*Math.sin(g)*Math.sin(h),Math.cos(b)*Math.cos(g))
-if(base===null){base=q;message();clearTimeout(timeout);tip.textContent='前後輕傾手機蹬腿 · 回正可重新校準'}
-tilt+=.24*(Math.atan2(Math.sin(q-base),Math.cos(q-base))-tilt)
-if(Math.abs(tilt)<.09)armed=true
-if(armed&&Math.abs(tilt)>.22){pump();armed=false}}
-function off(msg){message();gyro=false;clearTimeout(timeout);removeEventListener('deviceorientation',sensor);$('#gyro').className='';$('#gyro').textContent='體感蹬腿';tip.textContent=msg;center()}
-$('#gyro').onclick=async()=>{message();if(gyro)return off('進入金色區蹬腿 · 橘色中心最準')
-try{let D=window.DeviceOrientationEvent;if(!D||!isSecureContext)throw 0;if(D.requestPermission&&await D.requestPermission()!=='granted')throw 0
-center();gyro=true;$('#gyro').className='on';$('#gyro').textContent='停止體感';tip.textContent='保持舒適握姿，正在校準';addEventListener('deviceorientation',sensor);timeout=setTimeout(()=>off('未收到感應訊號 · 請用 Safari 或點蹬腿'),3500)
-}catch{off('體感未授權或不支援 · 可直接點蹬腿')}}
 let prev=performance.now(),count=0,next=3
 let mode='menu',elapsed=0,mark=0,round,high=0
 const titles=[
@@ -542,7 +530,7 @@ function start(timed,now=performance.now()){message();$('#clear').textContent='�
  $('#reset').textContent=timed?'輕蹬':'回正';$('#mode').textContent=timed?'退出挑戰':'切換模式'
  $('#call').textContent=timed?'3':''
  if(timed){tip.textContent='白點左右往返 · 通過中央時蹬腿';displayClock()}
- else tip.textContent='不限時 · 滑動環顧 · 金色區蹬腿'
+ else tip.textContent='白點左右往返 · 通過中央時蹬腿'
 }
 function displayClock(){
  const left=Math.min(30,Math.max(0,30-elapsed))
@@ -1062,7 +1050,7 @@ function frame(now){
  if(!paused&&dt>0){dt=Math.min(.25,dt);t+=dt;motion(dt);if(mode==='story')distance+=Math.abs(v)*dt;kick=Math.max(0,kick-dt*1.6)}
 const easing=1-Math.exp(-dt*9)
 lookX+=(aimX-lookX)*easing;lookY+=(aimY-lookY)*easing
-rig.rotation.x=a;cam.rotation.set(-.188+y-.13*Math.sin(a)+lookY+(lookOn?0:clamp(tilt,-.5,.5)*.13),x+lookX,0,'YXZ')
+rig.rotation.x=a;cam.rotation.set(-.188+y-.13*Math.sin(a)+lookY,x+lookX,0,'YXZ')
 for(let l of legs)l.rotation.x=1+.35*v+.45*kick
 air()
 if(mode==='story'){
