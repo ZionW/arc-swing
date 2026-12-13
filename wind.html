@@ -622,7 +622,7 @@ const sound=(()=>{
     [130.81,660,0.055,1150,0.09],[82.41,392,0.21,550,0.32],[98,294,0.26,240,0.08],
     [174.61,880,0.045,2200,0.04],[73.42,293,0.30,290,0.13],[220,1047,0.055,1300,0.04],[164.81,698,0.12,750,0.09],[130.81,523,.06,260,.04],[98,392,.16,620,.12],[110,660,.16,470,.25]]
    const A=palettes[storySound],B=palettes[storyNext],m=storyMix,blend=i=>A[i]+(B[i]-A[i])*m
-   ease(bed.f,blend(3),.4);ease(bed.g,blend(2),.4);ease(sea.g,blend(4),.4);ease(sea.f,blend(3)*1.32,.4);ease(rustle.g,storySound===8?.10:.025,.4)
+   ease(bed.f,blend(3),.4);ease(bed.g,blend(2),.4);ease(sea.g,streetCue>=6?.16+swell*.28:blend(4),.4);ease(sea.f,streetCue>=6?(streetCue===6?1550:520+swell*350):blend(3)*1.32,.4);ease(rustle.g,storySound===8?.10:.025,.4)
    const cue=m>.5?storyNext:storySound
    if(objectCue!==cue){objectCue=cue;nextCall=n+.25;nextObject=n+.55}
    if(n>nextObject){
@@ -632,6 +632,9 @@ const sound=(()=>{
     if(streetCue===1)for(let [i,f] of [660,494].entries())note(f,f,.55,.026,i*.23,'sine',amb)
     if(streetCue===2)note(1710,1670,.47,.019,.12,'sine',amb)
     if(streetCue===3)for(let i=0;i<4;i++)note(3100,3450,.068,.011,i*.13,'sine',amb)
+    if(streetCue===4)note(117,57,1.55,.061,0,'triangle',amb)
+    if(streetCue===5||streetCue===6){note(1350,2050,.16,.028,0,'sine',amb);note(1790,1350,.18,.022,.22,'sine',amb)}
+    if(streetCue===8)note(123,120,1.72,.04,0,'triangle',amb)
     switch(cue){
      case 0: note(95,68,1.4,.11,0,'triangle',amb);note(45,37,1.1,.075,.18,'sine',amb);break
      case 1: case 6: for(let j=0;j<3;j++)note(170,65,.075,.085,j*.21,'triangle',amb);break
@@ -1046,6 +1049,94 @@ street(B=>{
  }
  for(let j=0;j<10;j++)B(paper,0,.012,-5-j*2,.095,.018,.93)
 })
+const pine=paint(0x114453),mistBlue=paint(0x788fa9),surf=paint(0x91ede5),sand=paint(0xffcf90)
+const peakGeo=new T.ConeGeometry(1,1,7),sailGeo=new T.ConeGeometry(1,1,3)
+function hills(B,z){
+ for(let i=-5;i<=5;i++){
+  const h=5+random()*7
+  B(mistBlue,i*5,h/2,z,8,h,6,0,0,i,peakGeo)
+  B(pine,i*5+2,h*.27,z+5,7,h*.54,5,0,0,i,peakGeo)
+ }
+}
+function fir(B,x,z,h){
+ B(ink,x,h*.25,z,.12,h*.5,.12)
+ for(let i=0;i<3;i++)B(i===2?pine:ink,x,h*(.45+.17*i),z,h*(.24-.04*i),h*.52,h*(.24-.04*i),0,0,i,peakGeo)
+}
+// Tokyo avenue, diagonal crossing and lattice radio tower
+street(B=>{
+ for(let s of [-1,1]){
+  for(let i=0;i<6;i++){
+   const z=-7-i*4.6,h=6+random()*11
+   B(i%2?ink:far,s*6,h/2,z,5,h,4.45)
+   for(let j=0;j<h-1;j++)for(let l=-2;l<=2;l++)
+    B(random()<.42?lamp:road,s*3.47,j+.7,z+l*.81,.04,.43,.59)
+   B(i%2?vermilion:surf,s*3.17,4,z+1.9,.71,3.6,.25)
+   for(let j=0;j<5;j++)B(paper,s*3.17,2.73+j*.63,z+2.04,.36,.31,.03)
+  }
+  for(let j=0;j<12;j++)B(paper,s*(j-5.5)*.55,.015,-6+(j-5.5)*.55,1.43,.02,.39,0,0,s*.785)
+  B(ink,s*2.85,2,-8,.1,4,.1);B(ink,s*2.28,4,-8,1.24,.43,.31)
+  for(let j=-1;j<=1;j++)B(j===1?red:jet,s*2.28+j*.36,4,-7.82,.139,.035,.139,0,PI/2,0,disk)
+  B(vermilion,s*1.23,5,-26,.28,10.31,.33,s*.235)
+ }
+ for(let i=0;i<13;i++)B(i%3?vermilion:paper,0,i*.75+.5,-26,4.65-i*.35,.13,.3)
+ B(ink,0,8,-26,2.6,.78,1);B(lamp,0,8,-25.48,2.42,.35,.05)
+ for(let i=0;i<8;i++)B(i%2?paper:vermilion,0,10+i*.55,-26,.28,.57,.29)
+})
+street(B=>{
+ hills(B,-26)
+ for(let s of [-1,1])for(let i=0;i<25;i++)fir(B,s*(1.9+random()*6),-4-random()*14,1.7+random()*5)
+ for(let i=0;i<17;i++)B(i%2?far:road,Math.sin(i*.42),.026,-4-i*.67,1.68,.05,.61,0,0,.32*Math.cos(i*.42))
+})
+const ripples=[]
+function water(B,kind){
+ const ocean=kind===8,river=kind===6
+ const blue=paint(river?0x248697:ocean?0x134875:0x1787a0)
+ B(blue,0,.019,ocean?0:-20,78,.034,ocean?78:32)
+ const g=new T.Group()
+ for(let k=0;k<3;k++){
+  const m=new T.InstancedMesh(cube,[surf,paper,blue][k],85)
+  for(let i=0;i<85;i++){
+   const z=ocean?random()*42-25:-5-random()*22
+   draft.rotation.set(0,0,0);draft.position.set((random()-.5)*(k===1?5:34),.05,z)
+   draft.scale.set(.12+random()*1.4,.009,.024+random()*.061);draft.updateMatrix();m.setMatrixAt(i,draft.matrix)
+  }
+  g.add(m)
+ }
+ ripples.push(g)
+}
+street(B=>{
+ water(B,6);hills(B,-28)
+ for(let s of [-1,1]){
+  B(pine,s*8,.135,-13,9,.27,21,0,0,-s*.12)
+  for(let i=0;i<16;i++)fir(B,s*(5+random()*4),-6-random()*13,1+random()*2)
+  B(ink,s*2,1,-11,.45,2,.6)
+ }
+ B(red,0,2,-11,16,.32,1.4)
+ for(let j=-14;j<=14;j++)B(red,j*.5,2.5,-10.4,.07,.85,.09)
+ B(red,0,2.93,-10.4,14,.11,.13)
+})
+street(B=>{
+ water(B,7)
+ B(sand,0,.02,9,66,.044,26)
+ for(let i=0;i<10;i++)B(i%2?vermilion:paper,3.7,1.1+i*.49,-15,1.35-i*.065,.5,1.35-i*.065,0,0,0,disk)
+ B(ink,3.7,5.91,-15,1.9,.2,1.9);B(lamp,3.7,6.48,-15,.66,.95,.66,0,0,0,disk)
+ B(red,3.7,7.28,-15,1.18,.76,1.18,0,0,0,peakGeo)
+ for(let i=0;i<25;i++)B(ink,3.7+(random()-.5)*6,.17,-15+random()*2,1+random(),1.5,1.5,0,0,i,peakGeo)
+ for(let i=0;i<3;i++)B(paper,0,.058,-4.7-i*.79,38,.012,.11+i*.06)
+})
+street(B=>{
+ water(B,8)
+ for(let i=-8;i<=8;i++)B(i%2?road:far,0,.065,i*.35,3.6,.09,.333)
+ for(let x of [-1.69,1.69])for(let z of [-2.8,2.8])B(ink,x,.28,z,.12,.56,.12,0,0,0,disk)
+ for(let x of [-4,1.5,9]){
+  let z=-10-Math.abs(x)*1.8
+  B(ink,x,.26,z,2.26,.37,.73);B(ink,x,1.65,z,.047,3,.05)
+  B(paper,x+.41,1.67,z,.61,2.5,.09,.29,0,0,sailGeo)
+  B(gold,x-.45,1.35,z,.56,1.84,.08,-.36,0,0,sailGeo)
+ }
+})
+ripples.forEach((g,i)=>streets[6+i].add(g))
+
 let streetCue=-1
 
 const grade=[
@@ -1154,7 +1245,7 @@ function select(n){
  while(sequence.length<=n){
   const recent=sequence.slice(-4),pool=acts.map((_,i)=>i).filter(i=>!recent.includes(i))
   sequence.push(pool[Math.floor(Math.random()*pool.length)])
-  const options=streets.map((_,i)=>i).filter(i=>!poses.slice(-2).some(p=>p.street===i))
+  const options=streets.map((_,i)=>i).filter(i=>!poses.slice(-4).some(p=>p.street===i))
   poses.push({street:options[Math.floor(Math.random()*options.length)],yaw:(Math.random()-.5)*1.5,scale:.83+Math.random()*.35,mirror:Math.random()<.5?-1:1,seed:Math.random()*10000})
  }
  return sequence[n]
@@ -1164,6 +1255,7 @@ function compose(){
 
  const k=select(seq),next=select(seq+1),fade=clamp((u-.61)/.39,0,1),mix=fade*fade*(3-2*fade)
  streetCue=poses[seq+Number(mix>.5)].street
+ const waveTime=t
  streets.forEach(g=>g.visible=false)
  for(let i=0;i<2;i++){
   const pose=poses[seq+i],g=streets[pose.street]
@@ -1171,6 +1263,14 @@ function compose(){
   g.visible=t>.001
   g.rotation.y=pose.yaw*.18
   g.scale.set(pose.mirror,t,1)
+  g.position.y=-.23*(1-t)
+  if(pose.street>=6){
+   ripples[pose.street-6].children.forEach((m,j)=>{
+    m.position.x=(pose.street===6?2:.38)*Math.sin(.54*waveTime+j*2)
+    m.position.z=.63*Math.sin(waveTime*(.6+j*.16)+j)
+   })
+
+  }
  }
  storySound=k;storyNext=next;storyMix=mix
  for(let j=0;j<acts.length;j++){
@@ -1179,7 +1279,12 @@ function compose(){
   if(!root.visible)continue
   stageObjects(j,amount,j===k&&u>.61,poses[seq+(j===next?1:0)].seed)
   const pose=poses[seq+(j===next?1:0)];root.rotation.y=pose.yaw;root.scale.set(pose.scale*pose.mirror,1,pose.scale)
-  root.position.y=0
+  root.position.set(0,0,0)
+  if(pose.street>=4){
+   root.scale.multiplyScalar(.38)
+   root.position.z=-31
+   root.position.y=pose.street>=7?7:0
+  }
  }
  const colors=[uni.zen.value,uni.rim.value,uni.disc.value,floorInk.color,road.color,far.color,red.color,lamp.color]
  colors.forEach((c,j)=>c.copy(grade[k][j]).lerp(grade[next][j],mix))
