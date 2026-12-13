@@ -620,6 +620,22 @@ $('#back').onclick=$('#mode').onclick=menu
 $('#reset').onclick=()=>mode==='fight'?(paused?center():pump(true)):resetRide()
 menu()
 
+// Each near landscape controls its own air, foliage and surf.
+function landscapeAudio(i,n,swell){
+ const leaf=.72+.18*Math.sin(.63*n)+.1*Math.sin(1.57*n)
+ const traffic=.5+.5*Math.sin(.57*n+.6*Math.sin(.22*n))
+ return [
+  [152,.12+.05*traffic,1900,.003,620,0],
+  [315,.058,2400,.004,620,0],
+  [380,.044,2600,.024*leaf,620,0],
+  [220,.035,3650,.021*leaf,620,0],
+  [185,.18+.12*traffic,1180,.016*traffic,620,0],
+  [330,.042,3150,.048*leaf,620,0],
+  [760,.067,1850,.055+.006*Math.sin(n*2.7),620,0],
+  [245,.049,2900,.009*swell,570+220*swell,.035+.10*swell],
+  [175,.049,3100,.003,380+90*swell,.017+.034*swell]
+ ][i]
+}
 const sound=(()=>{
  let ctx,fx,amb,wind,bed,rustle,sea,fxOn=true,ambOn=true,prevBeat=-10,lastScene=-1,nextCall=0,lastDir=0,creak=0
  try{fxOn=localStorage.srFx!=='0';ambOn=localStorage.srAmb!=='0'}catch{}
@@ -672,18 +688,21 @@ const sound=(()=>{
   if(mode!=='story')objectCue=-1;
   if(lastScene!==id){lastScene=id;nextCall=n+1.8}
   const swell=(.5+.5*Math.sin(n*1.04+.52*Math.sin(n*.41)))**2
-  ease(bed.f,[260,420,340,155][id],.3);ease(bed.g,active?[.27,.46,.22,.48][id]*(.72+.28*swell):0,.16)
-  ease(wind.f,240+620*speed);ease(wind.g,.48*speed*speed,.085)
-  ease(rustle.g,active?[.015,.09,.115,.009][id]*(.24+swell):0,.12)
-  ease(sea.g,active?[.056,.49,.07,.15][id]*(.15+swell):0,.2)
-  ease(sea.f,[510,620,1450,350][id]+swell*310,.3)
-  if(active&&mode==='story'){
-   const palettes=[
-    [110,330,0.18,450,0.22],[146.83,523,0.08,900,0.05],[196,784,0.04,1600,0.025],
-    [130.81,660,0.055,1150,0.09],[82.41,392,0.21,550,0.32],[98,294,0.26,240,0.08],
-    [174.61,880,0.045,2200,0.04],[73.42,293,0.30,290,0.13],[220,1047,0.055,1300,0.04],[164.81,698,0.12,750,0.09],[130.81,523,.06,260,.04],[98,392,.16,620,.12],[110,660,.16,470,.25]]
-   const A=palettes[storySound],B=palettes[storyNext],m=storyMix,blend=i=>A[i]+(B[i]-A[i])*m
-   ease(bed.f,blend(3),.4);ease(bed.g,blend(2),.4);ease(sea.g,streetCue>=6?.16+swell*.28:blend(4),.4);ease(sea.f,streetCue>=6?(streetCue===6?1550:520+swell*350):blend(3)*1.32,.4);ease(rustle.g,storySound===8?.10:.025,.4)
+  const dusk=active&&mode==='story'
+  ease(wind.f,240+620*speed);ease(wind.g,(dusk?.115:.48)*speed*speed,.085)
+  if(!dusk){
+   ease(bed.f,[260,420,340,155][id],.3);ease(bed.g,active?[.27,.46,.22,.48][id]*(.72+.28*swell):0,.16)
+   ease(rustle.f,2700,.12);ease(rustle.g,active?[.015,.09,.115,.009][id]*(.24+swell):0,.12)
+   ease(sea.g,active?[.056,.49,.07,.15][id]*(.15+swell):0,.2)
+   ease(sea.f,[510,620,1450,350][id]+swell*310,.3)
+  }
+  if(dusk){
+   const roots=[110,146.83,196,130.81,82.41,98,174.61,73.42,220,164.81,130.81,98,110]
+   const m=storyMix,A=landscapeAudio(nearNow,n,swell),B=landscapeAudio(nearNext,n,swell)
+   const blend=i=>A[i]+(B[i]-A[i])*m
+   ease(bed.f,blend(0),.16);ease(bed.g,blend(1),.14)
+   ease(rustle.f,blend(2),.15);ease(rustle.g,blend(3),.12)
+   ease(sea.f,blend(4),.15);ease(sea.g,blend(5),.07)
    const cue=m>.5?storyNext:storySound
    if(objectCue!==cue){objectCue=cue;nextCall=n+.25;nextObject=n+.55}
    if(n>nextObject){
@@ -695,6 +714,7 @@ const sound=(()=>{
     if(streetCue===3)for(let i=0;i<4;i++)note(3100,3450,.068,.011,i*.13,'sine',amb)
     if(streetCue===4)note(117,57,1.55,.061,0,'triangle',amb)
     if(streetCue===5||streetCue===6){note(1350,2050,.16,.028,0,'sine',amb);note(1790,1350,.18,.022,.22,'sine',amb)}
+    if(streetCue===7&&Math.random()<.4)note(970,610,.48,.014,.21,'sine',amb)
     if(streetCue===8)note(123,120,1.72,.04,0,'triangle',amb)
     switch(cue){
      case 0: note(95,68,1.4,.11,0,'triangle',amb);note(45,37,1.1,.075,.18,'sine',amb);break
@@ -710,7 +730,7 @@ const sound=(()=>{
     }
    }
    if(n>nextCall){
-    const k=m>.5?storyNext:storySound,root=palettes[k][0],sets=[[0,7,12,14],[0,3,7,10],[0,2,7,9],[0,5,7,12],[0,3,10,14],[0,1,7,8],[0,4,7,11],[0,5,12,17],[0,2,5,9],[0,4,9,14],[0,3,7,15],[0,5,10,14],[0,2,7,14]],steps=sets[k]
+    const k=m>.5?storyNext:storySound,root=roots[k],sets=[[0,7,12,14],[0,3,7,10],[0,2,7,9],[0,5,7,12],[0,3,10,14],[0,1,7,8],[0,4,7,11],[0,5,12,17],[0,2,5,9],[0,4,9,14],[0,3,7,15],[0,5,10,14],[0,2,7,14]],steps=sets[k]
     nextCall=n+(k===3?.8:1.4)+Math.random()*2.5
     for(let j=0;j<2+Math.floor(Math.random()*3);j++){
      let step=steps[Math.floor(Math.random()*steps.length)],f=root*Math.pow(2,step/12)*(j%2?2:1)
@@ -1198,7 +1218,7 @@ street(B=>{
 })
 ripples.forEach((g,i)=>streets[6+i].add(g))
 
-let streetCue=-1
+let nearNow=0,nearNext=0,streetCue=-1
 
 const grade=[
  ['#0879a7','#ffefd4','#fff7b0','#ebc99a','#953933','#483750','#fa391f','#fff8bd'],
@@ -1315,7 +1335,8 @@ function compose(){
  const stage=distance/9.6,seq=Math.floor(stage),u=stage-seq
 
  const k=select(seq),next=select(seq+1),fade=clamp((u-.61)/.39,0,1),mix=fade*fade*(3-2*fade)
- streetCue=poses[seq+Number(mix>.5)].street
+ nearNow=poses[seq].street;nearNext=poses[seq+1].street
+ streetCue=mix>.5?nearNext:nearNow
  const waveTime=t
  streets.forEach(g=>g.visible=false)
  for(let i=0;i<2;i++){
